@@ -1,0 +1,10 @@
+# External programs used by photovar.
+#
+# Format, one entry per line:
+#
+#   name|download-url|path/to/executable/inside/extern/name
+#
+# Install with ./bin/fetch-extern [name] and run with ./bin/extern <name> [args...].
+# Archives (.tar.gz, .tar.xz, .tar.bz2, .zip) are unpacked into extern/<name>/,
+# so the third field must include any top-level directory the archive ships with.
+# Anything downloaded here is ignored by git; keep this file tracked.

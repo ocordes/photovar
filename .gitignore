@@ -222,3 +222,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# photovar: downloaded external programs (manifest stays tracked, see AGENTS.md)
+extern/*
+!extern/programs.txt
+

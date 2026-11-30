@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Entry point for photovar.
+#
+# Creates the repository-local virtual environment in .venv/ when it is missing,
+# installs requirements.txt whenever that file changed, and then hands over to
+# src/starter.py, which verifies the pinned modules before running src/main.py.
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VENV_DIR="$PROJECT_ROOT/.venv"
+VENV_PYTHON="$VENV_DIR/bin/python"
+REQUIREMENTS="$PROJECT_ROOT/requirements.txt"
+STAMP="$VENV_DIR/.requirements.sha256"
+BASE_PYTHON="${PYTHON:-python3}"
+
+if [[ ! -f "$REQUIREMENTS" ]]; then
+  echo "photovar: missing $REQUIREMENTS" >&2
+  exit 1
+fi
+
+if [[ ! -x "$VENV_PYTHON" ]]; then
+  echo "photovar: creating virtual environment in .venv/ ..." >&2
+  "$BASE_PYTHON" -m venv "$VENV_DIR"
+  rm -f "$STAMP"
+fi
+
+requirements_hash() {
+  "$VENV_PYTHON" -c \
+    'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' \
+    "$REQUIREMENTS"
+}
+
+current_hash="$(requirements_hash)"
+if [[ ! -f "$STAMP" || "$(cat "$STAMP")" != "$current_hash" ]]; then
+  echo "photovar: installing requirements.txt into .venv/ ..." >&2
+  "$VENV_PYTHON" -m pip install --quiet --disable-pip-version-check --upgrade pip || true
+  if ! "$VENV_PYTHON" -m pip install --quiet --disable-pip-version-check -r "$REQUIREMENTS"; then
+    echo "photovar: cannot install the modules pinned in requirements.txt" >&2
+    echo "photovar: fix requirements.txt, or remove .venv/ and start ./bin/photovar again" >&2
+    exit 1
+  fi
+  printf '%s\n' "$current_hash" >"$STAMP"
+fi
+
+exec "$VENV_PYTHON" "$PROJECT_ROOT/src/starter.py" "$@"

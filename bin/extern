@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Run an external program installed under extern/.
+#
+# Usage: bin/extern <name> [args...]
+#
+# The executable path is taken from extern/programs.txt; install it first with
+# bin/fetch-extern.
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$PROJECT_ROOT/extern/programs.txt"
+
+if [[ $# -lt 1 ]]; then
+  echo "usage: bin/extern <name> [args...]" >&2
+  exit 2
+fi
+
+name="$1"
+shift
+
+if [[ ! -f "$MANIFEST" ]]; then
+  echo "extern: missing $MANIFEST" >&2
+  exit 1
+fi
+
+entry="$(awk -F'|' -v wanted="$name" '
+  /^[[:space:]]*#/ { next }
+  /^[[:space:]]*$/ { next }
+  NF >= 3 {
+    key = $1; sub(/^[[:space:]]+/, "", key); sub(/[[:space:]]+$/, "", key)
+    if (key == wanted) { print $3; exit }
+  }
+' "$MANIFEST")"
+
+if [[ -z "$entry" ]]; then
+  echo "extern: '$name' is not listed in extern/programs.txt" >&2
+  exit 1
+fi
+
+entry="${entry#"${entry%%[![:space:]]*}"}"
+entry="${entry%"${entry##*[![:space:]]}"}"
+program="$PROJECT_ROOT/extern/$name/$entry"
+
+if [[ ! -x "$program" ]]; then
+  echo "extern: '$name' is not installed; run ./bin/fetch-extern $name" >&2
+  exit 1
+fi
+
+exec "$program" "$@"

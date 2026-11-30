@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Download external programs into extern/.
+#
+# Usage: bin/fetch-extern [name ...]   (no name downloads every entry)
+#
+# Entries come from extern/programs.txt, one per line:
+#   name|download-url|path/to/executable/inside/extern/name
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$PROJECT_ROOT/extern/programs.txt"
+EXTERN_DIR="$PROJECT_ROOT/extern"
+
+if [[ ! -f "$MANIFEST" ]]; then
+  echo "fetch-extern: missing $MANIFEST" >&2
+  exit 1
+fi
+
+# Print "name|url|exe" for a manifest entry, ignoring comments and blank lines.
+manifest_entry() {
+  awk -F'|' -v wanted="$1" '
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*$/ { next }
+    NF >= 3 {
+      name = $1; sub(/^[[:space:]]+/, "", name); sub(/[[:space:]]+$/, "", name)
+      if (name == wanted) { print; exit }
+    }
+  ' "$MANIFEST"
+}
+
+manifest_names() {
+  awk -F'|' '
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*$/ { next }
+    NF >= 3 { name = $1; sub(/^[[:space:]]+/, "", name); sub(/[[:space:]]+$/, "", name); print name }
+  ' "$MANIFEST"
+}
+
+fetch_one() {
+  local entry name url exe dest tmp
+  entry="$(manifest_entry "$1")"
+  if [[ -z "$entry" ]]; then
+    echo "fetch-extern: '$1' is not listed in extern/programs.txt" >&2
+    return 1
+  fi
+  IFS='|' read -r name url exe <<<"$entry"
+  name="${name//[[:space:]]/}"
+  exe="${exe#"${exe%%[![:space:]]*}"}"
+  dest="$EXTERN_DIR/$name"
+
+  if [[ -x "$dest/$exe" ]]; then
+    echo "fetch-extern: $name already installed"
+    return 0
+  fi
+
+  echo "fetch-extern: downloading $name from $url" >&2
+  mkdir -p "$dest"
+  tmp="$dest/.download"
+  curl -fL --retry 3 --silent --show-error -o "$tmp" "$url"
+
+  case "$url" in
+    *.tar.gz | *.tgz) tar -xzf "$tmp" -C "$dest" ;;
+    *.tar.xz | *.txz) tar -xJf "$tmp" -C "$dest" ;;
+    *.tar.bz2 | *.tbz2) tar -xjf "$tmp" -C "$dest" ;;
+    *.zip) unzip -q -o "$tmp" -d "$dest" ;;
+    *)
+      mkdir -p "$(dirname "$dest/$exe")"
+      mv "$tmp" "$dest/$exe"
+      ;;
+  esac
+  rm -f "$tmp"
+
+  if [[ ! -e "$dest/$exe" ]]; then
+    echo "fetch-extern: $name downloaded, but '$exe' is missing in extern/$name/" >&2
+    echo "fetch-extern: check the executable path in extern/programs.txt" >&2
+    return 1
+  fi
+  chmod +x "$dest/$exe"
+  echo "fetch-extern: installed $name -> extern/$name/$exe"
+}
+
+if [[ $# -eq 0 ]]; then
+  found=0
+  while IFS= read -r name; do
+    [[ -z "$name" ]] && continue
+    found=1
+    fetch_one "$name"
+  done < <(manifest_names)
+  if [[ $found -eq 0 ]]; then
+    echo "fetch-extern: no entries in extern/programs.txt; nothing to download"
+  fi
+else
+  for name in "$@"; do
+    fetch_one "$name"
+  done
+fi

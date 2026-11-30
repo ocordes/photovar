@@ -1,0 +1,11 @@
+# Python dependencies for photovar.
+#
+# One module per line, always pinned with the exact name and version:
+#
+#   package-name==1.2.3
+#
+# bin/photovar installs this file into .venv/ and src/starter.py refuses to run
+# the main program when a pinned module is missing or has another version.
+# See AGENTS.md.
+
+PyQt6==6.9.1
